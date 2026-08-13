@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}后台登录 - 英语听力系统{% endblock %}
+{% block nav %}{% endblock %}
+{% block content %}
+<div style="max-width:420px;margin:40px auto">
+  <div class="card center">
+    <h2 style="margin-bottom:6px">🎧 后台登录</h2>
+    <p class="muted mb">教师 / 管理员入口</p>
+
+    <div id="tabs" class="row" style="margin-bottom:18px">
+      <button class="btn" id="tab-teacher" onclick="switchTab('teacher')">教师登录</button>
+      <button class="btn ghost" id="tab-admin" onclick="switchTab('admin')">管理员登录</button>
+    </div>
+
+    <!-- 教师：账号密码登录 -->
+    <div id="panel-teacher">
+      <label>教师账号</label>
+      <input id="t-username" placeholder="请输入教师账号">
+      <label>密码</label>
+      <input id="t-password" type="password" placeholder="请输入密码">
+      <button class="btn mt" style="width:100%" onclick="teacherLogin()">登录教师后台</button>
+    </div>
+
+    <!-- 管理员：账号密码登录 -->
+    <div id="panel-admin" style="display:none">
+      <label>管理员账号</label>
+      <input id="a-username" placeholder="请输入管理员账号">
+      <label>密码</label>
+      <input id="a-password" type="password" placeholder="请输入密码">
+      <button class="btn mt" style="width:100%;background:#7c3aed" onclick="adminLogin()">登录管理后台</button>
+    </div>
+
+    <p class="muted mt" style="font-size:12px">
+      <a href="/login">← 返回学生登录</a>
+    </p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function switchTab(t){
+  ['teacher','admin'].forEach(k=>{
+    document.getElementById('panel-'+k).style.display = k===t?'block':'none';
+    document.getElementById('tab-'+k).className = k===t?'btn':'btn ghost';
+  });
+}
+async function teacherLogin(){
+  const username = document.getElementById('t-username').value.trim();
+  const password = document.getElementById('t-password').value;
+  const {data} = await api('/api/auth/teacher_login',{method:'POST',body:{username,password}});
+  if(data.code===0){ toast('登录成功'); setTimeout(()=>location.href='/teacher/',400); }
+  else toast(data.msg||'登录失败');
+}
+async function adminLogin(){
+  const username = document.getElementById('a-username').value.trim();
+  const password = document.getElementById('a-password').value;
+  const {data} = await api('/api/auth/admin_login',{method:'POST',body:{username,password}});
+  if(data.code===0){ toast('登录成功'); setTimeout(()=>location.href='/admin/',400); }
+  else toast(data.msg||'登录失败');
+}
+</script>
+{% endblock %}

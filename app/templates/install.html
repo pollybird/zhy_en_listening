@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+{% block title %}系统初始化 - 英语听力系统{% endblock %}
+{% block nav %}{% endblock %}
+{% block head %}
+<style>
+  .step{display:none}
+  .step.active{display:block}
+  .steps-nav{display:flex;gap:8px;justify-content:center;margin-bottom:18px;flex-wrap:wrap}
+  .steps-nav .dot{padding:4px 10px;border-radius:16px;font-size:12px;background:#f3f4f6;color:#6b7280}
+  .steps-nav .dot.on{background:#4f46e5;color:#fff}
+  label{display:block;margin-top:10px;font-size:14px}
+  input[type=text],input[type=password],input[type=number],select{
+    width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:8px;margin-top:4px}
+  .switch-row{display:flex;align-items:center;gap:8px;margin-top:12px}
+</style>
+{% endblock %}
+{% block content %}
+<div style="max-width:520px;margin:30px auto">
+  <div class="card">
+    <h2 class="center" style="margin-bottom:4px">🎧 系统初始化</h2>
+    <p class="muted center mb">首次使用请完成以下配置，完成后重启服务即可登录</p>
+
+    <div class="steps-nav">
+      <span class="dot on" data-dot="1">1 数据库</span>
+      <span class="dot" data-dot="2">2 微信登录</span>
+      <span class="dot" data-dot="3">3 管理员</span>
+      <span class="dot" data-dot="4">4 教师</span>
+    </div>
+
+    <!-- Step 1: 数据库 -->
+    <div class="step active" data-step="1">
+      <h3>数据库连接</h3>
+      <div class="row">
+        <div style="flex:2">
+          <label>主机地址</label>
+          <input type="text" id="db_host" value="127.0.0.1">
+        </div>
+        <div style="flex:1">
+          <label>端口</label>
+          <input type="number" id="db_port" value="3306">
+        </div>
+      </div>
+      <label>数据库账号</label>
+      <input type="text" id="db_user" placeholder="例如 root 或 enlistening">
+      <label>数据库密码</label>
+      <input type="password" id="db_password" placeholder="数据库密码">
+      <label>数据库名</label>
+      <input type="text" id="db_name" value="enlistening">
+      <div class="mt">
+        <button class="btn ghost" onclick="testDb()">测试连接</button>
+        <span id="db-test-result" class="muted"></span>
+      </div>
+      <div class="mt center">
+        <button class="btn" onclick="goStep(2)">下一步</button>
+      </div>
+    </div>
+
+    <!-- Step 2: 微信登录 -->
+    <div class="step" data-step="2">
+      <h3>微信登录</h3>
+      <div class="switch-row">
+        <input type="checkbox" id="wechat_enabled" style="width:auto" onchange="toggleWechat()">
+        <label for="wechat_enabled" style="margin:0">启用真实微信登录（不启用则学生端使用本地模拟登录）</label>
+      </div>
+      <div id="wechat-fields" style="display:none">
+        <label>AppID</label>
+        <input type="text" id="wechat_appid" placeholder="微信开放平台/公众号 AppID">
+        <label>AppSecret</label>
+        <input type="password" id="wechat_secret" placeholder="AppSecret（保密）">
+        <label>授权回调地址 redirect_uri（留空则用当前域名默认值）</label>
+        <input type="text" id="wechat_redirect_uri" placeholder="https://你的域名/api/auth/wechat/callback">
+        <label>授权作用域 scope</label>
+        <select id="wechat_scope">
+          <option value="snsapi_userinfo">snsapi_userinfo（可获取昵称/头像，需用户确认）</option>
+          <option value="snsapi_base">snsapi_base（静默，仅拿 openid）</option>
+        </select>
+      </div>
+      <div class="mt center">
+        <button class="btn gray" onclick="goStep(1)">上一步</button>
+        <button class="btn" onclick="goStep(3)">下一步</button>
+      </div>
+    </div>
+
+    <!-- Step 3: 管理员 -->
+    <div class="step" data-step="3">
+      <h3>初始化管理员</h3>
+      <label>管理员账号</label>
+      <input type="text" id="admin_username" placeholder="例如 admin">
+      <label>管理员密码（至少 6 位）</label>
+      <input type="password" id="admin_password" placeholder="请设置管理员密码">
+      <label>管理员昵称（选填）</label>
+      <input type="text" id="admin_nickname" placeholder="系统管理员">
+      <div class="mt center">
+        <button class="btn gray" onclick="goStep(2)">上一步</button>
+        <button class="btn" onclick="goStep(4)">下一步</button>
+      </div>
+    </div>
+
+    <!-- Step 4: 教师 -->
+    <div class="step" data-step="4">
+      <h3>添加教师账号</h3>
+      <div class="switch-row">
+        <input type="checkbox" id="add_teacher" style="width:auto" onchange="toggleTeacher()">
+        <label for="add_teacher" style="margin:0">同时创建一个教师账号（可稍后在管理后台添加）</label>
+      </div>
+      <div id="teacher-fields" style="display:none">
+        <label>教师账号</label>
+        <input type="text" id="teacher_username" placeholder="例如 teacher">
+        <label>教师密码（至少 6 位）</label>
+        <input type="password" id="teacher_password" placeholder="请设置教师密码">
+        <label>教师昵称（选填）</label>
+        <input type="text" id="teacher_nickname" placeholder="王老师">
+      </div>
+      <div class="mt center">
+        <button class="btn gray" onclick="goStep(3)">上一步</button>
+        <button class="btn" id="btn-submit" onclick="submitInstall()">完成初始化</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let curStep = 1;
+function goStep(n){
+  curStep = n;
+  document.querySelectorAll('.step').forEach(s=>{
+    s.classList.toggle('active', +s.dataset.step===n);
+  });
+  document.querySelectorAll('.steps-nav .dot').forEach(d=>{
+    d.classList.toggle('on', +d.dataset.dot===n);
+  });
+}
+function toggleWechat(){
+  document.getElementById('wechat-fields').style.display =
+    document.getElementById('wechat_enabled').checked ? 'block' : 'none';
+}
+function toggleTeacher(){
+  document.getElementById('teacher-fields').style.display =
+    document.getElementById('add_teacher').checked ? 'block' : 'none';
+}
+function dbConf(){
+  return {
+    host: document.getElementById('db_host').value.trim(),
+    port: document.getElementById('db_port').value.trim() || '3306',
+    user: document.getElementById('db_user').value.trim(),
+    password: document.getElementById('db_password').value,
+    dbname: document.getElementById('db_name').value.trim(),
+  };
+}
+async function testDb(){
+  const el = document.getElementById('db-test-result');
+  el.textContent = '测试中...'; el.style.color = '#6b7280';
+  const {data} = await api('/api/install/test-db',{method:'POST',body:dbConf()});
+  el.textContent = data.msg || '';
+  el.style.color = data.code===0 ? '#059669' : '#dc2626';
+}
+async function submitInstall(){
+  const btn = document.getElementById('btn-submit');
+  const payload = {
+    db_host: document.getElementById('db_host').value.trim(),
+    db_port: document.getElementById('db_port').value.trim() || '3306',
+    db_user: document.getElementById('db_user').value.trim(),
+    db_password: document.getElementById('db_password').value,
+    db_name: document.getElementById('db_name').value.trim(),
+    wechat_enabled: document.getElementById('wechat_enabled').checked,
+    wechat_appid: document.getElementById('wechat_appid').value.trim(),
+    wechat_secret: document.getElementById('wechat_secret').value.trim(),
+    wechat_redirect_uri: document.getElementById('wechat_redirect_uri').value.trim(),
+    wechat_scope: document.getElementById('wechat_scope').value,
+    admin_username: document.getElementById('admin_username').value.trim(),
+    admin_password: document.getElementById('admin_password').value,
+    admin_nickname: document.getElementById('admin_nickname').value.trim(),
+    add_teacher: document.getElementById('add_teacher').checked,
+    teacher_username: document.getElementById('teacher_username').value.trim(),
+    teacher_password: document.getElementById('teacher_password').value,
+    teacher_nickname: document.getElementById('teacher_nickname').value.trim(),
+  };
+  btn.disabled = true; btn.textContent = '正在初始化...';
+  try{
+    const {data} = await api('/api/install',{method:'POST',body:payload});
+    if(data.code===0){
+      document.querySelector('.card').innerHTML =
+        '<h2 class="center">✅ 初始化完成</h2>'+
+        '<p class="center mt">'+esc(data.msg)+'</p>'+
+        '<p class="muted center mt">请在终端重启 Flask 服务，然后：<br>学生登录访问 <b>/login</b>，教师/管理员登录访问 <b>/admin/login</b>。</p>';
+    }else{
+      toast(data.msg||'初始化失败');
+      btn.disabled = false; btn.textContent = '完成初始化';
+    }
+  }catch(e){
+    toast('请求异常，请重试');
+    btn.disabled = false; btn.textContent = '完成初始化';
+  }
+}
+</script>
+{% endblock %}

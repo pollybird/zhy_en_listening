@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}教师后台 - 英语听力系统{% endblock %}
+{% block nav %}
+<a href="{{ url_for('teacher.dashboard') }}">首页</a>
+<a href="{{ url_for('teacher.text_page') }}">题库管理</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>教师后台</h2>
+  <p class="muted">管理听力原文、题目与音频生成</p>
+</div>
+<div class="grid">
+  <div class="card">
+    <h3>📄 听力原文与题库</h3>
+    <p class="muted mb">录入原文、创建题目、管理音频</p>
+    <a class="btn" href="{{ url_for('teacher.text_page') }}">进入管理</a>
+  </div>
+  <div class="card">
+    <h3>🧹 缓存清理</h3>
+    <p class="muted mb">清理已删除原文的无效音频缓存</p>
+    <button class="btn ghost" onclick="cleanCache()">清理无效缓存</button>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function cleanCache(){
+  const {data} = await api('/teacher/api/cache/clean',{method:'POST'});
+  toast(data.msg||'完成');
+}
+</script>
+{% endblock %}

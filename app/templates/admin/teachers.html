@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}教师账户管理 - 英语听力系统{% endblock %}
+{% block nav %}
+<a href="{{ url_for('admin.dashboard') }}">数据看板</a>
+<a href="{{ url_for('admin.teachers_page') }}">教师账户</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <div class="row" style="justify-content:space-between;align-items:center">
+    <h2>教师账户管理</h2>
+    <button class="btn" onclick="openModal()">+ 新增教师</button>
+  </div>
+  <div class="row mt">
+    <input id="f-keyword" placeholder="搜索账号/昵称" oninput="loadTeachers()">
+  </div>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr><th>ID</th><th>账号</th><th>昵称</th><th>原文数</th><th>题目数</th><th>最近登录</th><th>操作</th></tr></thead>
+    <tbody id="body"></tbody>
+  </table>
+  <div id="empty" class="empty" style="display:none">暂无教师账户</div>
+</div>
+
+<!-- 新增/编辑弹窗 -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h3 id="m-title">新增教师</h3>
+    <input type="hidden" id="m-id">
+    <label>账号 *</label>
+    <input id="m-username" placeholder="登录用户名">
+    <label>昵称</label>
+    <input id="m-nickname" placeholder="显示名称">
+    <label id="m-pwd-label">密码 *（至少6位）</label>
+    <input id="m-password" type="password" placeholder="登录密码">
+    <div class="row mt">
+      <button class="btn" onclick="save()">保存</button>
+      <button class="btn gray" onclick="closeModal()">取消</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let editId=null;
+
+async function loadTeachers(){
+  const kw=document.getElementById('f-keyword').value;
+  const {data}=await api(`/admin/api/teachers?keyword=${encodeURIComponent(kw)}`);
+  const items=data.data||[];
+  document.getElementById('empty').style.display=items.length?'none':'block';
+  document.getElementById('body').innerHTML=items.map(t=>`<tr>
+    <td>${t.id}</td>
+    <td>${esc(t.username||'-')}</td>
+    <td>${esc(t.nickname||'-')}</td>
+    <td>${t.text_count}</td>
+    <td>${t.question_count}</td>
+    <td class="muted">${t.last_login_at||'从未'}</td>
+    <td>
+      <a href="javascript:openModal(${t.id},'${esc(t.username)}','${esc(t.nickname)}')">编辑</a>
+      &nbsp;|&nbsp;
+      <a href="javascript:del(${t.id},'${esc(t.username)}')" style="color:var(--danger)">删除</a>
+    </td>
+  </tr>`).join('');
+}
+
+function openModal(id,username,nickname){
+  editId=id||null;
+  document.getElementById('m-id').value=editId||'';
+  document.getElementById('m-title').textContent=editId?'编辑教师':'新增教师';
+  document.getElementById('m-username').value=username||'';
+  document.getElementById('m-username').disabled=!!editId;  // 账号不可改
+  document.getElementById('m-nickname').value=nickname||'';
+  document.getElementById('m-password').value='';
+  document.getElementById('m-pwd-label').textContent=editId?'重置密码（留空则不改，至少6位）':'密码 *（至少6位）';
+  document.getElementById('modal').classList.add('show');
+}
+function closeModal(){ document.getElementById('modal').classList.remove('show'); }
+
+async function save(){
+  const username=document.getElementById('m-username').value.trim();
+  const nickname=document.getElementById('m-nickname').value.trim();
+  const password=document.getElementById('m-password').value;
+  if(editId){
+    const {data}=await api(`/admin/api/teachers/${editId}`,{method:'PUT',body:{nickname,password}});
+    if(data.code===0){ toast('已更新'); closeModal(); loadTeachers(); }
+    else toast(data.msg||'更新失败');
+  }else{
+    if(!username||!password){ toast('账号和密码必填'); return; }
+    const {data}=await api('/admin/api/teachers',{method:'POST',body:{username,nickname,password}});
+    if(data.code===0){ toast('创建成功'); closeModal(); loadTeachers(); }
+    else toast(data.msg||'创建失败');
+  }
+}
+
+async function del(id,username){
+  if(!confirm(`确认删除教师「${username}」？其创建的原文/题目将保留但解除归属。`)) return;
+  const {data}=await api(`/admin/api/teachers/${id}`,{method:'DELETE'});
+  if(data.code===0){ toast('已删除'); loadTeachers(); }
+  else toast(data.msg||'删除失败');
+}
+
+loadTeachers();
+</script>
+{% endblock %}

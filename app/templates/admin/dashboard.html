@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}管理后台 - 英语听力系统{% endblock %}
+{% block nav %}
+<a href="{{ url_for('admin.dashboard') }}">数据看板</a>
+<a href="{{ url_for('admin.teachers_page') }}">教师账户</a>
+{% endblock %}
+{% block head %}
+<style>
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px;margin-top:12px}
+  .stat{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .stat .num{font-size:28px;font-weight:700;color:var(--primary)}
+  .stat .label{color:var(--muted);font-size:13px;margin-top:4px}
+  .section-title{margin:22px 0 6px;font-size:16px}
+</style>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>数据看板</h2>
+  <p class="muted mt">系统访问量、内容规模、作答量与教师工作量总览</p>
+</div>
+
+<h3 class="section-title">📈 系统访问量</h3>
+<div class="stat-grid" id="grid-access"></div>
+
+<h3 class="section-title">📚 内容与用户规模</h3>
+<div class="stat-grid" id="grid-content"></div>
+
+<h3 class="section-title">✍️ 作答情况</h3>
+<div class="stat-grid" id="grid-answer"></div>
+
+<h3 class="section-title">👩‍🏫 教师工作量</h3>
+<div class="card">
+  <table id="workload-table">
+    <thead><tr><th>教师</th><th>账号</th><th>创建原文数</th><th>创建题目数</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p class="muted mt" id="unassigned-hint" style="font-size:12px"></p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function statCard(num,label){
+  return `<div class="stat"><div class="num">${num}</div><div class="label">${label}</div></div>`;
+}
+async function loadOverview(){
+  const {data}=await api('/admin/api/stats/overview');
+  const d=data.data;
+  document.getElementById('grid-access').innerHTML=
+    statCard(d.access.total_pv,'累计访问量 (PV)')+
+    statCard(d.access.today_pv,'今日访问量')+
+    statCard(d.access.week_pv,'近7日访问量')+
+    statCard(d.access.active_users,'近7日活跃用户');
+  document.getElementById('grid-content').innerHTML=
+    statCard(d.content.text,'听力原文数')+
+    statCard(d.content.question,'题目总数')+
+    statCard(d.content.enabled_question,'启用题目数')+
+    statCard(d.users.teacher,'教师数')+
+    statCard(d.users.student,'学生数');
+  document.getElementById('grid-answer').innerHTML=
+    statCard(d.answer.total,'累计作答量')+
+    statCard(d.answer.today,'今日作答量')+
+    statCard(d.answer.error,'当前错题数');
+}
+async function loadWorkload(){
+  const {data}=await api('/admin/api/stats/teacher_workload');
+  const d=data.data;
+  const tbody=document.querySelector('#workload-table tbody');
+  if(!d.rows.length){
+    tbody.innerHTML='<tr><td colspan="4" class="muted">暂无教师</td></tr>';
+  }else{
+    tbody.innerHTML=d.rows.map(r=>`<tr>
+      <td>${esc(r.nickname||'-')}</td>
+      <td>${esc(r.username||'-')}</td>
+      <td>${r.text_count}</td>
+      <td>${r.question_count}</td>
+    </tr>`).join('');
+  }
+  const u=d.unassigned;
+  if(u.text_count||u.question_count){
+    document.getElementById('unassigned-hint').textContent=
+      `未归属（历史/已删除教师）内容：原文 ${u.text_count} 篇、题目 ${u.question_count} 道`;
+  }
+}
+loadOverview();
+loadWorkload();
+</script>
+{% endblock %}

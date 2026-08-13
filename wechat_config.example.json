@@ -1,0 +1,15 @@
+{
+  "_comment": "微信网页授权登录配置模板。真实部署时复制为 wechat_config.json 并填入真实值（wechat_config.json 已被 .gitignore 忽略，不会入库）。",
+  "enabled": false,
+  "appid": "",
+  "secret": "",
+  "redirect_uri": "https://your-domain.com/api/auth/wechat/callback",
+  "scope": "snsapi_userinfo",
+  "_fields": {
+    "enabled": "是否启用真实微信登录。false 时登录页回退到本地模拟登录。",
+    "appid": "微信开放平台/公众号的 AppID。",
+    "secret": "对应的 AppSecret（保密，切勿提交到仓库）。",
+    "redirect_uri": "授权回调地址，必须是在微信后台配置的、可公网访问的完整 URL，路径固定为 /api/auth/wechat/callback。",
+    "scope": "授权作用域：snsapi_userinfo（可拿昵称头像，需用户确认）或 snsapi_base（静默，仅拿 openid）。"
+  }
+}

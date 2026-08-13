@@ -1,0 +1,39 @@
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 虚拟环境
+venv/
+.venv/
+env/
+
+# ---------- 环境与密钥 ----------
+# 真实环境变量（含数据库密码 / SECRET_KEY）；模板见 .env.example
+.env
+.env.*
+!.env.example
+
+# 微信登录真实配置（含 AppSecret，切勿入库；模板见 wechat_config.example.json）
+wechat_config.json
+
+# ---------- 运行时数据 ----------
+# 实例目录（音频缓存、上传图片、SQLite 等运行时产物）
+instance/
+
+# 首次安装向导完成标记（记录安装信息；每台部署独立，不入库）
+install.lock
+
+# 数据库迁移的编译产物（保留迁移脚本本身）
+migrations/versions/*.pyc
+
+# ---------- 日志 ----------
+*.log
+
+# ---------- 编辑器 / 系统 ----------
+.DS_Store
+.idea/
+.vscode/
+.trae/
+*.swp

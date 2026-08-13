@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}题目管理 - {{ text.title }}{% endblock %}
+{% block nav %}
+<a href="{{ url_for('teacher.dashboard') }}">首页</a>
+<a href="{{ url_for('teacher.text_page') }}">题库管理</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <a href="{{ url_for('teacher.text_page') }}" class="muted">← 返回题库</a>
+  <h2 style="margin-top:8px">题目管理：{{ text.title }}</h2>
+  <p class="muted">原文预览：{{ text.content[:120] }}{% if text.content|length > 120 %}...{% endif %}</p>
+  <button class="btn mt" onclick="openQModal()">+ 新增题目</button>
+  <span class="muted" style="margin-left:10px">≥2 题自动识别为「一对多」题型，共用同一音频</span>
+</div>
+
+<div class="card">
+  <div id="q-list"></div>
+  <div id="q-empty" class="empty" style="display:none">暂无题目</div>
+</div>
+
+<!-- 题目编辑弹窗 -->
+<div class="modal-bg" id="q-modal">
+  <div class="modal">
+    <h3 id="qm-title">新增题目</h3>
+    <input type="hidden" id="qm-id">
+    <label>题干（可空：题目仅有选项、问题在录音中时留空即可）</label>
+    <textarea id="qm-stem" rows="2" placeholder="留空表示仅凭录音作答；也可填写如 What does the man want to do?"></textarea>
+    <div id="opt-fields"></div>
+    <div class="row">
+      <div><label>正确答案 *</label>
+        <select id="qm-answer"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select>
+      </div>
+      <div><label>分值</label><input id="qm-score" type="number" value="5"></div>
+      <div><label>状态</label><select id="qm-enabled"><option value="true">启用</option><option value="false">禁用</option></select></div>
+    </div>
+    <label>解析</label>
+    <textarea id="qm-analysis" rows="2" placeholder="选填"></textarea>
+    <div class="row mt">
+      <button class="btn" onclick="saveQuestion()">保存题目</button>
+      <button class="btn gray" onclick="closeModal('q-modal')">取消</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const TEXT_ID={{ text.id }};
+let questions=[];
+
+function optFieldsHtml(q){
+  return ['A','B','C','D'].map(k=>{
+    const low=k.toLowerCase();
+    const cur=q?q.options[k]:{text:'',img:null};
+    const imgPreview=cur.img?`<div style="margin-top:4px"><img src="/media/upload/${cur.img}" style="max-height:60px;border-radius:4px"><label style="display:inline"><input type="checkbox" id="rm-${low}" style="width:auto"> 删除图片</label></div>`:'';
+    return `<div style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:8px">
+      <b>选项 ${k}</b>
+      <input id="opt-${low}-text" placeholder="选项文字（可空）" value="${esc(cur.text||'')}" style="margin-top:6px">
+      <label style="margin-top:6px">选项图片（可空，支持纯图/图文）</label>
+      <input type="file" id="opt-${low}-img" accept="image/*">
+      ${imgPreview}
+    </div>`;
+  }).join('');
+}
+
+async function loadQuestions(){
+  const {data}=await api(`/teacher/api/texts/${TEXT_ID}/questions`);
+  questions=data.data||[];
+  document.getElementById('q-empty').style.display=questions.length?'none':'block';
+  const list=document.getElementById('q-list');
+  list.innerHTML=questions.map((q,i)=>{
+    const opts=['A','B','C','D'].map(k=>{
+      const o=q.options[k];
+      const img=o.img?`<img src="/media/upload/${o.img}" style="max-height:40px;vertical-align:middle;margin-left:4px">`:'';
+      const isAns=q.correct_answer===k?'✅':'';
+      return `<span style="margin-right:14px">${k}. ${esc(o.text||'')}${img} ${isAns}</span>`;
+    }).join('');
+    return `<div class="card" style="box-shadow:none;border:1px solid var(--border);padding:14px">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <b>${i+1}. ${q.stem?esc(q.stem):'<span class="muted">（无题干，凭录音作答）</span>'}</b>
+        <span>
+          <span class="tag ${q.enabled?'green':'gray'}">${q.enabled?'启用':'禁用'}</span>
+          <span class="tag">${q.score}分</span>
+        </span>
+      </div>
+      <div class="mt" style="font-size:14px">${opts}</div>
+      <div class="mt">
+        <button class="btn small ghost" onclick="editQuestion(${q.id})">编辑</button>
+        <button class="btn small" onclick="toggleQ(${q.id})">${q.enabled?'禁用':'启用'}</button>
+        <button class="btn small gray" onclick="moveQ(${i},-1)">↑</button>
+        <button class="btn small gray" onclick="moveQ(${i},1)">↓</button>
+        <button class="btn small danger" onclick="delQ(${q.id})">删除</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function openQModal(){
+  document.getElementById('qm-id').value='';
+  document.getElementById('qm-title').textContent='新增题目';
+  document.getElementById('qm-stem').value='';
+  document.getElementById('qm-answer').value='A';
+  document.getElementById('qm-score').value=5;
+  document.getElementById('qm-enabled').value='true';
+  document.getElementById('qm-analysis').value='';
+  document.getElementById('opt-fields').innerHTML=optFieldsHtml(null);
+  document.getElementById('q-modal').classList.add('show');
+}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+
+function editQuestion(id){
+  const q=questions.find(x=>x.id===id);
+  document.getElementById('qm-id').value=q.id;
+  document.getElementById('qm-title').textContent='编辑题目';
+  document.getElementById('qm-stem').value=q.stem;
+  document.getElementById('qm-answer').value=q.correct_answer;
+  document.getElementById('qm-score').value=q.score;
+  document.getElementById('qm-enabled').value=q.enabled?'true':'false';
+  document.getElementById('qm-analysis').value=q.analysis||'';
+  document.getElementById('opt-fields').innerHTML=optFieldsHtml(q);
+  document.getElementById('q-modal').classList.add('show');
+}
+
+async function saveQuestion(){
+  const id=document.getElementById('qm-id').value;
+  const stem=document.getElementById('qm-stem').value.trim();
+  const fd=new FormData();
+  fd.append('stem',stem);
+  fd.append('correct_answer',document.getElementById('qm-answer').value);
+  fd.append('score',document.getElementById('qm-score').value);
+  fd.append('enabled',document.getElementById('qm-enabled').value);
+  fd.append('analysis',document.getElementById('qm-analysis').value);
+  ['a','b','c','d'].forEach(k=>{
+    fd.append(`option_${k}_text`,document.getElementById(`opt-${k}-text`).value);
+    const f=document.getElementById(`opt-${k}-img`).files[0];
+    if(f) fd.append(`option_${k}_img`,f);
+    const rm=document.getElementById(`rm-${k}`);
+    if(rm&&rm.checked) fd.append(`remove_${k}_img`,'1');
+  });
+  const url=id?`/teacher/api/questions/${id}`:`/teacher/api/texts/${TEXT_ID}/questions`;
+  const method=id?'PUT':'POST';
+  const {data}=await api(url,{method,body:fd});
+  if(data.code===0){toast(data.msg);closeModal('q-modal');loadQuestions();}
+  else toast(data.msg||'保存失败');
+}
+
+async function toggleQ(id){
+  const {data}=await api(`/teacher/api/questions/${id}/toggle`,{method:'POST'});
+  toast(data.msg);loadQuestions();
+}
+async function delQ(id){
+  if(!confirm('删除该题目？（不影响原文与音频）'))return;
+  const {data}=await api(`/teacher/api/questions/${id}`,{method:'DELETE'});
+  toast(data.msg);loadQuestions();
+}
+async function moveQ(i,dir){
+  const j=i+dir;
+  if(j<0||j>=questions.length)return;
+  [questions[i],questions[j]]=[questions[j],questions[i]];
+  const ids=questions.map(q=>q.id);
+  await api('/teacher/api/questions/reorder',{method:'POST',body:{ids}});
+  loadQuestions();
+}
+loadQuestions();
+</script>
+{% endblock %}

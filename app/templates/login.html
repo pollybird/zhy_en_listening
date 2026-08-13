@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}登录 - 英语听力系统{% endblock %}
+{% block nav %}{% endblock %}
+{% block content %}
+<div style="max-width:420px;margin:40px auto">
+  <div class="card center">
+    <h2 style="margin-bottom:6px">🎧 英语听力系统</h2>
+    <p class="muted mb">在线英语听力练习平台</p>
+
+    <!-- 学生：微信登录（真实 OAuth；未配置时回退本地模拟） -->
+    <div id="panel-student">
+      <!-- 真实微信登录（enabled 时显示） -->
+      <div id="wx-real" style="display:none">
+        <div class="card" style="background:#f0fdf4;box-shadow:none;border:1px solid #bbf7d0">
+          <p class="muted" style="margin-bottom:12px">📱 使用微信授权登录</p>
+          <button class="btn mt" style="width:100%;background:#07c160" onclick="location.href='/api/auth/wechat/authorize'">
+            微信登录
+          </button>
+        </div>
+      </div>
+      <!-- 本地模拟登录（未启用真实微信时显示） -->
+      <div id="wx-mock" style="display:none">
+        <div class="card" style="background:#f0fdf4;box-shadow:none;border:1px solid #bbf7d0">
+          <p class="muted" style="margin-bottom:12px">📱 模拟微信快捷登录（本地演示）</p>
+          <label>模拟 openid（留空自动生成）</label>
+          <input id="s-openid" placeholder="例如 wx_student_001">
+          <label>昵称</label>
+          <input id="s-nickname" placeholder="微信同学" value="微信同学">
+          <button class="btn mt" style="width:100%;background:#07c160" onclick="wechatLogin()">
+            微信一键登录
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <p class="muted mt" style="font-size:12px">
+      <a href="/admin/login">教师 / 管理员入口 →</a>
+    </p>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// 根据后端配置决定学生端展示"真实微信登录"还是"本地模拟登录"
+(async function initWechat(){
+  let enabled = false;
+  try{
+    const {data} = await api('/api/auth/wechat/config');
+    enabled = !!(data && data.data && data.data.enabled);
+  }catch(e){ enabled = false; }
+  document.getElementById('wx-real').style.display = enabled ? 'block' : 'none';
+  document.getElementById('wx-mock').style.display = enabled ? 'none' : 'block';
+  // 回调失败时回带 wx_error，提示用户
+  const err = new URLSearchParams(location.search).get('wx_error');
+  if(err) toast('微信登录失败：'+err);
+})();
+async function wechatLogin(){
+  const openid = document.getElementById('s-openid').value.trim();
+  const nickname = document.getElementById('s-nickname').value.trim();
+  const {data} = await api('/api/auth/wechat_mock',{method:'POST',body:{openid,nickname}});
+  if(data.code===0){ toast('登录成功'); setTimeout(()=>location.href='/student/',400); }
+  else toast(data.msg||'登录失败');
+}
+</script>
+{% endblock %}

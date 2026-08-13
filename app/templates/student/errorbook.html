@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}错题本 - 英语听力系统{% endblock %}
+{% block head %}<script src="{{ url_for('static', filename='js/player.js') }}"></script>{% endblock %}
+{% block nav %}
+<a href="{{ url_for('student.practice_list') }}">练习</a>
+<a href="{{ url_for('student.center_page') }}">个人中心</a>
+<a href="{{ url_for('student.errorbook_page') }}">错题本</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <h2>我的错题本</h2>
+    <button class="btn danger" onclick="clearAll()">清空错题本</button>
+  </div>
+  <div class="row mt">
+    <select id="f-grade" onchange="loadErrors()"><option value="">全部学段</option><option>小学</option><option>初中</option><option>高中</option><option>大学</option></select>
+    <select id="f-difficulty" onchange="loadErrors()"><option value="">全部难度</option><option value="easy">简单</option><option value="medium">中等</option><option value="hard">困难</option></select>
+    <select id="f-corrected" onchange="loadErrors()"><option value="">全部状态</option><option value="0">未订正</option><option value="1">已订正</option></select>
+  </div>
+  <p class="muted mt">💡 错题复盘可无限次收听音频</p>
+</div>
+
+<div id="err-list"></div>
+<div id="err-empty" class="empty" style="display:none">暂无错题，继续加油！</div>
+
+<!-- 错题重做弹窗 -->
+<div class="modal-bg" id="redo-modal">
+  <div class="modal">
+    <h3 id="redo-title">错题重做</h3>
+    <div class="player mt">
+      <button class="play-btn" id="redo-play">▶</button>
+      <div class="play-info" id="redo-info"></div>
+    </div>
+    <div id="redo-q" class="mt"></div>
+    <div id="redo-result" class="mt"></div>
+    <div class="row mt">
+      <button class="btn" id="redo-submit" onclick="submitRedo()">提交作答</button>
+      <button class="btn gray" onclick="closeModal('redo-modal')">关闭</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const DIFF={easy:'简单',medium:'中等',hard:'困难'};
+let redoPlayer=null, redoQ=null, redoAns=null, redoTextId=null;
+
+async function loadErrors(){
+  const g=document.getElementById('f-grade').value;
+  const d=document.getElementById('f-difficulty').value;
+  const c=document.getElementById('f-corrected').value;
+  const {data}=await api(`/student/api/errorbook?grade=${g}&difficulty=${d}&corrected=${c}`);
+  const items=data.data||[];
+  document.getElementById('err-empty').style.display=items.length?'none':'block';
+  document.getElementById('err-list').innerHTML=items.map(e=>{
+    const type=e.question_type==='one_to_many'?'一对多':'一对一';
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <b>${e.stem?esc(e.stem.slice(0,50)):'（无题干，凭录音作答）'}</b>
+        <span class="tag ${e.is_corrected?'green':'red'}">${e.is_corrected?'已订正':'未订正'}</span>
+      </div>
+      <p class="muted mt">
+        <span class="tag gray">${esc(e.text_title)}</span>
+        <span class="tag">${esc(e.grade||'通用')}</span>
+        <span class="tag">${DIFF[e.difficulty]||e.difficulty}</span>
+        <span class="tag">${type}</span>
+        错误 ${e.error_count} 次 · 最近 ${e.last_error_at}
+      </p>
+      <div class="mt">
+        <button class="btn small" onclick="openRedo(${e.question_id})">重做</button>
+        <button class="btn small danger" onclick="removeErr(${e.id})">移除</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function openRedo(qid){
+  const {data}=await api(`/student/api/errorbook/question/${qid}`);
+  if(data.code!==0){toast(data.msg);return;}
+  const d=data.data;redoQ=d.question;redoAns=null;redoTextId=d.text.id;
+  document.getElementById('redo-title').textContent='错题重做：'+d.text.title;
+  document.getElementById('redo-result').innerHTML='';
+  document.getElementById('redo-submit').style.display='inline-flex';
+
+  const opts=['A','B','C','D'].map(k=>{
+    const o=redoQ.options[k];
+    if(!o.text&&!o.img)return '';
+    const img=o.img?`<img src="/media/upload/${o.img}" onerror="this.style.display='none'">`:'';
+    return `<div class="option" data-k="${k}" onclick="pickRedo('${k}')"><div class="key">${k}</div><div>${esc(o.text||'')}${img}</div></div>`;
+  }).join('');
+  document.getElementById('redo-q').innerHTML=`<b>${redoQ.stem?esc(redoQ.stem):'请根据录音作答'}</b><div class="mt">${opts}</div>`;
+
+  // 错题复盘：无限回放
+  redoPlayer=new ListeningPlayer({
+    textId:redoTextId, audioUrl:d.audio_url, maxPlay:2, remaining:2,
+    unlimited:true, mode:'review',
+    btnEl:document.getElementById('redo-play'), infoEl:document.getElementById('redo-info'),
+  });
+  document.getElementById('redo-modal').classList.add('show');
+}
+function pickRedo(k){
+  redoAns=k;
+  document.querySelectorAll('#redo-q .option').forEach(el=>el.classList.toggle('selected',el.dataset.k===k));
+}
+async function submitRedo(){
+  if(!redoAns){toast('请选择答案');return;}
+  const {data}=await api(`/student/api/practice/${redoTextId}/submit`,{method:'POST',
+    body:{answers:{[redoQ.id]:redoAns},duration:0,is_review:true}});
+  if(data.code!==0){toast(data.msg);return;}
+  const res=data.data.results.find(r=>r.question_id===redoQ.id);
+  document.querySelectorAll('#redo-q .option').forEach(el=>{
+    if(el.dataset.k===res.correct_answer)el.classList.add('correct');
+    else if(el.dataset.k===redoAns&&!res.is_correct)el.classList.add('wrong');
+  });
+  document.getElementById('redo-result').innerHTML=
+    `<div class="card" style="box-shadow:none;background:${res.is_correct?'#ecfdf5':'#fef2f2'}">
+      ${res.is_correct?'✅ 回答正确，已标记订正！':'❌ 回答错误，继续努力'}
+      ${res.analysis?'<div class="muted mt">解析：'+esc(res.analysis)+'</div>':''}
+    </div>`;
+  document.getElementById('redo-submit').style.display='none';
+  loadErrors();
+}
+async function removeErr(id){
+  if(!confirm('移除该错题？'))return;
+  const {data}=await api(`/student/api/errorbook/${id}`,{method:'DELETE'});
+  toast(data.msg);loadErrors();
+}
+async function clearAll(){
+  if(!confirm('确认清空全部错题？'))return;
+  const {data}=await api('/student/api/errorbook/clear',{method:'POST'});
+  toast(data.msg);loadErrors();
+}
+function closeModal(id){
+  document.getElementById(id).classList.remove('show');
+  if(redoPlayer){redoPlayer.audio.pause();redoPlayer=null;}
+}
+loadErrors();
+</script>
+{% endblock %}

@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block title %}题库管理 - 英语听力系统{% endblock %}
+{% block head %}
+<!-- CKEditor 5 classic build（本地静态资源，避免外网 CDN 加载缓慢/不可达）-->
+<script src="{{ url_for('static', filename='vendor/ckeditor/ckeditor.js') }}"></script>
+<style>
+  /* 富文本编辑器与展示区表格样式 */
+  .ck-editor__editable_inline{min-height:140px}
+  .rich-html table{border-collapse:collapse}
+  .rich-html td,.rich-html th{border:1px solid #d1d5db;padding:6px 10px}
+  .rich-html img{max-width:100%}
+</style>
+{% endblock %}
+{% block nav %}
+<a href="{{ url_for('teacher.dashboard') }}">首页</a>
+<a href="{{ url_for('teacher.text_page') }}">题库管理</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <h2>听力原文管理</h2>
+    <button class="btn" onclick="openTextModal()">+ 新增原文</button>
+  </div>
+  <div class="row mt">
+    <input id="f-keyword" placeholder="搜索标题" oninput="loadTexts()">
+    <select id="f-grade" onchange="loadTexts()">
+      <option value="">全部学段</option><option>初中</option><option>高中</option><option>大学四级</option><option>大学六级</option><option>专业四级</option><option>专业八级</option>
+    </select>
+    <select id="f-difficulty" onchange="loadTexts()">
+      <option value="">全部难度</option><option value="easy">简单</option><option value="medium">中等</option><option value="hard">困难</option>
+    </select>
+  </div>
+</div>
+
+<div class="card">
+  <table>
+    <thead><tr><th>ID</th><th>标题</th><th>题型</th><th>学段/难度</th><th>音频状态</th><th>操作</th></tr></thead>
+    <tbody id="text-body"></tbody>
+  </table>
+  <div id="empty" class="empty" style="display:none">暂无原文，点击右上角新增</div>
+</div>
+
+<!-- 原文编辑弹窗 -->
+<div class="modal-bg" id="text-modal">
+  <div class="modal">
+    <h3 id="tm-title">新增听力原文</h3>
+    <input type="hidden" id="tm-id">
+    <label>标题 *</label>
+    <input id="tm-name" placeholder="例如：机场对话">
+    <label>听力原文 *（多人对话用【A】【B】标记不同说话人：<b>【A】固定男声、【B】固定女声</b>，与书写先后顺序无关）</label>
+    <textarea id="tm-content" rows="6" placeholder="【A】Good morning! 【B】Good morning, how can I help you?" oninput="previewRoles()"></textarea>
+    <div id="role-preview" class="muted" style="font-size:12px;background:#f9fafb;padding:8px;border-radius:6px;margin-top:6px"></div>
+    <label style="margin-top:10px">大题说明（选填，可插入表格/图片；一对多共用同一说明）</label>
+    <div id="tm-instruction-editor"></div>
+    <div class="row">
+      <div><label>难度</label><select id="tm-difficulty"><option value="easy">简单</option><option value="medium" selected>中等</option><option value="hard">困难</option></select></div>
+      <div><label>学段</label><select id="tm-grade"><option value="">--</option><option>初中</option><option>高中</option><option>大学四级</option><option>大学六级</option><option>专业四级</option><option>专业八级</option></select></div>
+    </div>
+    <label>备注</label>
+    <input id="tm-remark" placeholder="选填">
+    <div class="row mt">
+      <button class="btn" onclick="saveText()">保存并生成音频</button>
+      <button class="btn gray" onclick="closeModal('text-modal')">取消</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const STATUS_MAP={none:['未生成','gray'],pending:['排队中','yellow'],generating:['生成中','yellow'],success:['成功','green'],failed:['失败','red']};
+let pollTimer=null;
+let instrEditor=null;
+
+// 自定义上传适配器：把 CKEditor 内插入/粘贴的图片上传到服务器
+function InstrUploadAdapterPlugin(editor){
+  editor.plugins.get('FileRepository').createUploadAdapter=(loader)=>({
+    upload:()=>loader.file.then(file=>new Promise((resolve,reject)=>{
+      const fd=new FormData(); fd.append('upload',file);
+      fetch('/teacher/api/ckeditor/upload',{method:'POST',body:fd,credentials:'same-origin',
+        headers:{'X-Requested-With':'XMLHttpRequest'}})
+        .then(r=>r.json())
+        .then(d=>{ d && d.url ? resolve({default:d.url}) : reject((d&&d.error&&d.error.message)||'上传失败'); })
+        .catch(()=>reject('上传失败'));
+    })),
+    abort:()=>{}
+  });
+}
+
+// 初始化「大题说明」富文本编辑器（内置表格 + 自定义图片上传）
+(function initEditor(){
+  if(typeof ClassicEditor==='undefined'){ console.warn('CKEditor 未加载，大题说明将退化为纯文本'); return; }
+  ClassicEditor.create(document.getElementById('tm-instruction-editor'),{
+    extraPlugins:[InstrUploadAdapterPlugin],
+    toolbar:['heading','|','bold','italic','link','bulletedList','numberedList','|',
+             'insertTable','uploadImage','|','undo','redo'],
+  }).then(ed=>{ instrEditor=ed; }).catch(err=>console.error('CKEditor 初始化失败',err));
+})();
+
+async function loadTexts(){
+  const kw=document.getElementById('f-keyword').value;
+  const g=document.getElementById('f-grade').value;
+  const d=document.getElementById('f-difficulty').value;
+  const {data}=await api(`/teacher/api/texts?keyword=${encodeURIComponent(kw)}&grade=${g}&difficulty=${d}`);
+  const body=document.getElementById('text-body');
+  const items=data.data||[];
+  document.getElementById('empty').style.display=items.length?'none':'block';
+  body.innerHTML=items.map(t=>{
+    const [txt,cls]=STATUS_MAP[t.audio_status]||['?','gray'];
+    const typeTag=t.question_type==='one_to_many'?'一对多':'一对一';
+    const retry=t.audio_status==='failed'?`<button class="btn small" onclick="regen(${t.id})">重试</button>`:'';
+    const preview=(t.audio_status==='success'&&t.audio_path)
+      ? `<audio controls preload="none" style="height:32px;vertical-align:middle;max-width:180px" src="/media/audio/${encodeURIComponent(t.audio_path)}"></audio>`
+      : '';
+    return `<tr>
+      <td>${t.id}</td>
+      <td>${esc(t.title)}</td>
+      <td><span class="tag">${typeTag}</span></td>
+      <td>${esc(t.grade||'-')} / ${t.difficulty}</td>
+      <td><span class="tag ${cls}" id="st-${t.id}">${txt}</span> ${retry}<div class="mt">${preview}</div></td>
+      <td>
+        <a class="btn small" href="/teacher/text/${t.id}/questions">题目</a>
+        <button class="btn small ghost" onclick="editText(${t.id})">编辑</button>
+        <button class="btn small danger" onclick="delText(${t.id})">删除</button>
+      </td></tr>`;
+  }).join('');
+  pollGenerating(items);
+}
+
+function pollGenerating(items){
+  clearTimeout(pollTimer);
+  const pending=items.filter(t=>['pending','generating'].includes(t.audio_status));
+  if(pending.length){ pollTimer=setTimeout(loadTexts,3000); }
+}
+
+function openTextModal(){
+  document.getElementById('tm-id').value='';
+  document.getElementById('tm-title').textContent='新增听力原文';
+  ['tm-name','tm-content','tm-remark'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('role-preview').textContent='';
+  if(instrEditor) instrEditor.setData('');
+  document.getElementById('text-modal').classList.add('show');
+}
+function closeModal(id){document.getElementById(id).classList.remove('show');}
+
+async function editText(id){
+  const {data}=await api(`/teacher/api/texts/${id}`);
+  const t=data.data;
+  document.getElementById('tm-id').value=t.id;
+  document.getElementById('tm-title').textContent='编辑听力原文';
+  document.getElementById('tm-name').value=t.title;
+  document.getElementById('tm-content').value=t.content;
+  document.getElementById('tm-difficulty').value=t.difficulty;
+  document.getElementById('tm-grade').value=t.grade||'';
+  document.getElementById('tm-remark').value=t.remark||'';
+  if(instrEditor) instrEditor.setData(t.instruction||'');
+  previewRoles();
+  document.getElementById('text-modal').classList.add('show');
+}
+
+let prevTimer=null;
+function previewRoles(){
+  clearTimeout(prevTimer);
+  prevTimer=setTimeout(async()=>{
+    const content=document.getElementById('tm-content').value;
+    if(!content){document.getElementById('role-preview').textContent='';return;}
+    const {data}=await api('/teacher/api/texts/0/preview_roles',{method:'POST',body:{content}});
+    const d=data.data;
+    const mode=d.multi_role?'多人对话模式':'单人模式';
+    const segs=d.segments.map(s=>`[${esc(s.role)}] ${esc(s.text.slice(0,30))}`).join(' | ');
+    document.getElementById('role-preview').textContent=`识别为${mode}，共 ${d.segments.length} 段：${segs}`;
+  },400);
+}
+
+async function saveText(){
+  const id=document.getElementById('tm-id').value;
+  const body={
+    title:document.getElementById('tm-name').value.trim(),
+    content:document.getElementById('tm-content').value.trim(),
+    instruction:instrEditor?instrEditor.getData():'',
+    difficulty:document.getElementById('tm-difficulty').value,
+    grade:document.getElementById('tm-grade').value,
+    remark:document.getElementById('tm-remark').value,
+  };
+  if(!body.title||!body.content){toast('标题和原文必填');return;}
+  const url=id?`/teacher/api/texts/${id}`:'/teacher/api/texts';
+  const method=id?'PUT':'POST';
+  const {data}=await api(url,{method,body});
+  if(data.code===0){toast(data.msg);closeModal('text-modal');loadTexts();}
+  else toast(data.msg||'保存失败');
+}
+
+async function delText(id){
+  if(!confirm('确认删除该原文及其所有题目？'))return;
+  const {data}=await api(`/teacher/api/texts/${id}`,{method:'DELETE'});
+  toast(data.msg);loadTexts();
+}
+async function regen(id){
+  const {data}=await api(`/teacher/api/texts/${id}/regenerate_audio`,{method:'POST'});
+  toast(data.msg);loadTexts();
+}
+loadTexts();
+</script>
+{% endblock %}

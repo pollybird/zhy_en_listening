@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}听力练习 - 英语听力系统{% endblock %}
+{% block nav %}
+<a href="{{ url_for('student.practice_list') }}">练习</a>
+<a href="{{ url_for('student.center_page') }}">个人中心</a>
+<a href="{{ url_for('student.errorbook_page') }}">错题本</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>听力练习题库</h2>
+  <p class="muted mt" id="grade-hint">我的学段：加载中…</p>
+  <div class="row mt">
+    <select id="f-grade" onchange="onGradeChange()">
+      <option value="">全部学段</option><option>初中</option><option>高中</option><option>大学四级</option><option>大学六级</option><option>专业四级</option><option>专业八级</option>
+    </select>
+    <select id="f-answered" onchange="loadList()">
+      <option value="">全部题目</option>
+      <option value="0">未作答</option>
+      <option value="1">已作答</option>
+    </select>
+    <select id="f-difficulty" onchange="loadList()">
+      <option value="">全部难度</option><option value="easy">简单</option><option value="medium">中等</option><option value="hard">困难</option>
+    </select>
+    <button class="btn ghost" onclick="saveGrade()">设为我的学段</button>
+  </div>
+  <p class="muted mt" style="font-size:12px">提示：进入页面默认按你的学段自动筛选；点「设为我的学段」可把当前学段选择保存为默认。</p>
+</div>
+<div class="grid" id="list"></div>
+<div id="empty" class="empty" style="display:none">暂无符合条件的听力题库</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const DIFF={easy:'简单',medium:'中等',hard:'困难'};
+let myGrade='';
+
+async function initProfile(){
+  const {data}=await api('/student/api/profile');
+  myGrade=(data.data&&data.data.grade)||'';
+  document.getElementById('f-grade').value=myGrade;   // 默认选中我的学段
+  renderGradeHint();
+  await loadList();
+}
+function renderGradeHint(){
+  document.getElementById('grade-hint').textContent='我的学段：'+(myGrade||'未设置（浏览全部）');
+}
+function onGradeChange(){ loadList(); }
+
+async function saveGrade(){
+  const g=document.getElementById('f-grade').value;
+  const {data}=await api('/student/api/profile',{method:'POST',body:{grade:g}});
+  if(data.code===0){ myGrade=data.data.grade||''; renderGradeHint(); toast('已设为我的学段'); }
+  else toast(data.msg||'保存失败');
+}
+
+async function loadList(){
+  const g=document.getElementById('f-grade').value;
+  const d=document.getElementById('f-difficulty').value;
+  const a=document.getElementById('f-answered').value;
+  // 显式传 grade（空串=全部学段），避免后端回退到默认学段
+  const {data}=await api(`/student/api/texts?grade=${encodeURIComponent(g)}&difficulty=${d}&answered=${a}`);
+  const items=data.data||[];
+  document.getElementById('empty').style.display=items.length?'none':'block';
+  document.getElementById('list').innerHTML=items.map(t=>{
+    const type=t.question_type==='one_to_many'?'一对多':'一对一';
+    const ready=t.audio_ready?'':'<span class="tag yellow">音频生成中</span>';
+    const doneTag=t.answered?'<span class="tag green">已作答</span>':'<span class="tag gray">未作答</span>';
+    return `<div class="card">
+      <h3>${esc(t.title)}</h3>
+      <p class="mt">
+        <span class="tag">${type}</span>
+        <span class="tag gray">${esc(t.grade||'通用')}</span>
+        <span class="tag">${DIFF[t.difficulty]||t.difficulty}</span>
+        ${doneTag}
+      </p>
+      <p class="muted mt">共 ${t.question_count} 道题 ${ready}</p>
+      <button class="btn mt" ${t.audio_ready?'':'disabled'} onclick="location.href='/student/practice/${t.id}'">${t.answered?'再次练习':'开始练习'}</button>
+    </div>`;
+  }).join('');
+}
+initProfile();
+</script>
+{% endblock %}

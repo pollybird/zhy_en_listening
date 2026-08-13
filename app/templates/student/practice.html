@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}听力练习{% endblock %}
+{% block head %}
+<script src="{{ url_for('static', filename='js/player.js') }}"></script>
+<style>
+  .rich-html table{border-collapse:collapse}
+  .rich-html td,.rich-html th{border:1px solid #d1d5db;padding:6px 10px}
+  .rich-html img{max-width:100%}
+</style>
+{% endblock %}
+{% block nav %}
+<a href="{{ url_for('student.practice_list') }}">练习</a>
+<a href="{{ url_for('student.center_page') }}">个人中心</a>
+<a href="{{ url_for('student.errorbook_page') }}">错题本</a>
+{% endblock %}
+{% block content %}
+<div class="card">
+  <a href="{{ url_for('student.practice_list') }}" class="muted">← 返回题库</a>
+  <h2 id="p-title" style="margin-top:8px">加载中...</h2>
+  <span class="tag" id="p-type"></span>
+</div>
+
+<div class="card">
+  <div class="player">
+    <button class="play-btn" id="play-btn" disabled>▶</button>
+    <div class="play-info" id="play-info">加载音频...</div>
+  </div>
+  <p class="muted mt">🎧 请按正规听力考试规则收听，音频最多播放 2 次，不可拖拽进度。</p>
+</div>
+
+<div class="card" id="instruction-box" style="display:none">
+  <div class="rich-html" id="instruction-html"></div>
+</div>
+
+<div id="questions"></div>
+
+<div class="card center" id="submit-box" style="display:none">
+  <button class="btn" id="submit-btn" onclick="submitAnswers()">提交答案</button>
+</div>
+
+<div class="card" id="result-box" style="display:none">
+  <h3 id="result-title"></h3>
+  <div id="result-detail"></div>
+  <button class="btn mt" onclick="location.href='{{ url_for('student.practice_list') }}'">返回题库</button>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const TEXT_ID={{ text_id }};
+let player=null, questions=[], answers={}, startTime=Date.now(), submitted=false;
+
+async function load(){
+  const {data}=await api(`/student/api/practice/${TEXT_ID}`);
+  if(data.code!==0){toast(data.msg||'加载失败');return;}
+  const d=data.data;
+  document.getElementById('p-title').textContent=d.text.title;
+  document.getElementById('p-type').textContent=d.text.question_type==='one_to_many'?'一对多（共用音频）':'一对一';
+  if(d.text.instruction){
+    document.getElementById('instruction-html').innerHTML=d.text.instruction;
+    document.getElementById('instruction-box').style.display='block';
+  }
+  questions=d.questions;
+  renderQuestions();
+  document.getElementById('submit-box').style.display='block';
+
+  if(d.audio_url){
+    player=new ListeningPlayer({
+      textId:TEXT_ID, audioUrl:d.audio_url, maxPlay:d.max_play,
+      remaining:d.remaining_play, unlimited:d.unlimited,
+      btnEl:document.getElementById('play-btn'), infoEl:document.getElementById('play-info'),
+    });
+  }else{
+    document.getElementById('play-info').innerHTML='<b>音频尚未就绪</b>';
+  }
+}
+
+function renderQuestions(){
+  document.getElementById('questions').innerHTML=questions.map((q,i)=>{
+    const opts=['A','B','C','D'].map(k=>{
+      const o=q.options[k];
+      if(!o.text && !o.img) return '';
+      const img=o.img?`<img src="/media/upload/${o.img}" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22120%22 height=%2280%22><rect width=%22100%25%22 height=%22100%25%22 fill=%22%23eee%22/><text x=%2250%25%22 y=%2250%25%22 text-anchor=%22middle%22 fill=%22%23999%22>图片失效</text></svg>'">`:'';
+      return `<div class="option" data-q="${q.id}" data-k="${k}" onclick="selectOpt(${q.id},'${k}')">
+        <div class="key">${k}</div>
+        <div>${esc(o.text||'')}${img}</div>
+      </div>`;
+    }).join('');
+    return `<div class="card" id="q-card-${q.id}">
+      <b>${i+1}. ${q.stem?esc(q.stem):'<span class="muted">请根据录音作答</span>'}</b>
+      <div class="mt">${opts}</div>
+      <div class="muted" id="analysis-${q.id}" style="display:none"></div>
+    </div>`;
+  }).join('');
+}
+
+function selectOpt(qid,k){
+  if(submitted) return;
+  answers[qid]=k;
+  document.querySelectorAll(`.option[data-q="${qid}"]`).forEach(el=>{
+    el.classList.toggle('selected', el.dataset.k===k);
+  });
+}
+
+async function submitAnswers(){
+  if(submitted) return;
+  if(Object.keys(answers).length<questions.length){
+    if(!confirm('还有题目未作答，确认提交？（未作答将计入错题）'))return;
+  }
+  const duration=Math.round((Date.now()-startTime)/1000);
+  const {data}=await api(`/student/api/practice/${TEXT_ID}/submit`,{method:'POST',body:{answers,duration}});
+  if(data.code!==0){toast(data.msg||'提交失败');return;}
+  submitted=true;
+  const r=data.data;
+  // 解锁无限回放
+  if(player) player.unlock();
+  // 标注对错
+  r.results.forEach(res=>{
+    document.querySelectorAll(`.option[data-q="${res.question_id}"]`).forEach(el=>{
+      if(el.dataset.k===res.correct_answer) el.classList.add('correct');
+      else if(el.dataset.k===res.user_answer && !res.is_correct) el.classList.add('wrong');
+    });
+    if(res.analysis){
+      const a=document.getElementById(`analysis-${res.question_id}`);
+      a.style.display='block';
+      a.innerHTML=`<div style="margin-top:8px;padding:8px;background:#f9fafb;border-radius:6px">解析：${esc(res.analysis)}</div>`;
+    }
+  });
+  document.getElementById('submit-box').style.display='none';
+  document.getElementById('result-box').style.display='block';
+  document.getElementById('result-title').textContent=`得分率 ${r.score_rate}%（答对 ${r.correct}/${r.total}）`;
+  window.scrollTo({top:document.getElementById('result-box').offsetTop-20,behavior:'smooth'});
+}
+load();
+</script>
+{% endblock %}
