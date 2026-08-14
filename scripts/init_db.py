@@ -55,7 +55,6 @@ def main():
         if not ListeningText.query.first():
             # 一对一：单人短文
             t1 = ListeningText(
-                title="校园通知（一对一）",
                 content="Attention please. The school library will be closed this Saturday for maintenance. Please return your books before Friday afternoon. Thank you.",
                 difficulty="easy", grade="初中", remark="单人短文示例",
                 audio_status=AudioStatus.NONE,
@@ -73,7 +72,6 @@ def main():
 
             # 一对多：多人对话，含角色标记
             t2 = ListeningText(
-                title="机场对话（一对多）",
                 content="【A】Good morning! May I see your passport and ticket, please? "
                         "【B】Sure, here you are. 【A】Thank you. Are you checking any bags today? "
                         "【B】Yes, just one suitcase. 【A】All right. Your flight boards at gate 12 at 9:30.",

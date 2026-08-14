@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}题目管理 - {{ text.title }}{% endblock %}
+{% block title %}题目管理 - 听力 #{{ text.id }}{% endblock %}
 {% block nav %}
 <a href="{{ url_for('teacher.dashboard') }}">首页</a>
 <a href="{{ url_for('teacher.text_page') }}">题库管理</a>
@@ -7,7 +7,7 @@
 {% block content %}
 <div class="card">
   <a href="{{ url_for('teacher.text_page') }}" class="muted">← 返回题库</a>
-  <h2 style="margin-top:8px">题目管理：{{ text.title }}</h2>
+  <h2 style="margin-top:8px">题目管理：听力 #{{ text.id }}</h2>
   <p class="muted">原文预览：{{ text.content[:120] }}{% if text.content|length > 120 %}...{% endif %}</p>
   <button class="btn mt" onclick="openQModal()">+ 新增题目</button>
   <span class="muted" style="margin-left:10px">≥2 题自动识别为「一对多」题型，共用同一音频</span>

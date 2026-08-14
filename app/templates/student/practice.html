@@ -53,7 +53,7 @@ async function load(){
   const {data}=await api(`/student/api/practice/${TEXT_ID}`);
   if(data.code!==0){toast(data.msg||'加载失败');return;}
   const d=data.data;
-  document.getElementById('p-title').textContent=d.text.title;
+  document.getElementById('p-title').textContent='听力 #'+d.text.id;
   document.getElementById('p-type').textContent=d.text.question_type==='one_to_many'?'一对多（共用音频）':'一对一';
   if(d.text.instruction){
     document.getElementById('instruction-html').innerHTML=d.text.instruction;

@@ -93,7 +93,6 @@ def list_texts():
             continue
         result.append({
             "id": t.id,
-            "title": t.title,
             "difficulty": t.difficulty,
             "grade": t.grade,
             "question_type": t.question_type,
@@ -166,7 +165,6 @@ def get_practice(text_id):
     return jsonify(code=0, data={
         "text": {
             "id": text.id,
-            "title": text.title,
             "instruction": text.instruction,
             "question_type": text.question_type,
         },
@@ -361,7 +359,7 @@ def my_records():
         items.append({
             "id": r.id,
             "text_id": r.text_id,
-            "text_title": text.title if text else "(已删除)",
+            "text_title": f"听力 #{text.id}" if text else "(已删除)",
             "question_id": r.question_id,
             "stem": question.stem if question else "(已删除)",
             "user_answer": r.user_answer,
@@ -445,7 +443,7 @@ def error_book():
             "id": eb.id,
             "question_id": eb.question_id,
             "text_id": text.id,
-            "text_title": text.title,
+            "text_title": f"听力 #{text.id}",
             "grade": text.grade,
             "difficulty": text.difficulty,
             "question_type": text.question_type,
@@ -468,7 +466,7 @@ def error_question_detail(qid):
     text = db.session.get(ListeningText, question.text_id)
     ensure_audio_available(text)
     return jsonify(code=0, data={
-        "text": {"id": text.id, "title": text.title},
+        "text": {"id": text.id, "title": f"听力 #{text.id}"},
         "audio_url": _audio_url(text),
         "question": question.to_dict(hide_answer=True),
         "unlimited": True,  # 错题复盘无限回放

@@ -55,7 +55,6 @@ class ListeningText(db.Model):
     __tablename__ = "listening_text"
 
     id = db.Column(db.Integer, primary_key=True)
-    title = db.Column(db.String(255), nullable=False)
     content = db.Column(db.Text, nullable=False)  # 原文（含【A】【B】角色标记语法）
     instruction = db.Column(db.Text, nullable=True)  # 大题说明（富文本 HTML，可含表格/图片；一对多共用）
     difficulty = db.Column(db.String(16), default="medium")  # easy/medium/hard
@@ -85,7 +84,6 @@ class ListeningText(db.Model):
     def to_dict(self, with_questions=False):
         data = {
             "id": self.id,
-            "title": self.title,
             "content": self.content,
             "instruction": self.instruction,
             "difficulty": self.difficulty,

@@ -1,6 +1,7 @@
 """教师后台蓝图：听力原文管理、题目管理、音频状态与重试、缓存清理。"""
 from flask import (
     Blueprint, request, jsonify, render_template, session, current_app,
+    send_file,
 )
 
 from ..extensions import db
@@ -53,7 +54,7 @@ def list_texts():
     if difficulty:
         q = q.filter_by(difficulty=difficulty)
     if keyword:
-        q = q.filter(ListeningText.title.like(f"%{keyword}%"))
+        q = q.filter(ListeningText.content.like(f"%{keyword}%"))
     items = q.order_by(ListeningText.id.desc()).all()
     return jsonify(code=0, data=[t.to_dict() for t in items])
 
@@ -71,13 +72,11 @@ def get_text(text_id):
 @teacher_required
 def create_text():
     data = request.get_json(silent=True) or {}
-    title = (data.get("title") or "").strip()
     content = (data.get("content") or "").strip()
-    if not title or not content:
-        return jsonify(code=1, msg="标题和原文内容不能为空"), 400
+    if not content:
+        return jsonify(code=1, msg="原文内容不能为空"), 400
 
     text = ListeningText(
-        title=title,
         content=content,
         instruction=data.get("instruction"),
         difficulty=data.get("difficulty", "medium"),
@@ -106,7 +105,6 @@ def update_text(text_id):
     new_content = (data.get("content") or text.content).strip()
 
     # 分类元信息更新（不触发音频）
-    text.title = (data.get("title") or text.title).strip()
     text.difficulty = data.get("difficulty", text.difficulty)
     text.grade = data.get("grade", text.grade)
     text.remark = data.get("remark", text.remark)
@@ -208,6 +206,43 @@ def ckeditor_upload():
     if not name:
         return jsonify(error={"message": "上传失败"}), 400
     return jsonify(url=f"/media/upload/{name}")
+
+
+# ---------------- 批量导入 ----------------
+@teacher_bp.route("/api/import/template", methods=["GET"])
+@teacher_required
+def import_template():
+    """下载导入模板 example.xlsx（双工作表：原文 + 题目 + 填写说明）。"""
+    from ..services.import_service import build_template
+    bio = build_template()
+    return send_file(
+        bio,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="example.xlsx",
+    )
+
+
+@teacher_bp.route("/api/import", methods=["POST"])
+@teacher_required
+def import_upload():
+    """上传 .xlsx 批量导入听力原文与题目。"""
+    file = request.files.get("file")
+    if not file or not file.filename:
+        return jsonify(code=1, msg="请选择要导入的 .xlsx 文件"), 400
+    if not file.filename.lower().endswith(".xlsx"):
+        return jsonify(code=1, msg="仅支持 .xlsx 格式（请使用下载的模板）"), 400
+
+    from ..services.import_service import parse_and_import
+    ok, result = parse_and_import(file.stream, creator_id=session.get("user_id"))
+    if not ok:
+        return jsonify(
+            code=1,
+            msg=result.get("msg", "导入失败"),
+            errors=result.get("errors", []),
+            warnings=result.get("warnings", []),
+        ), 400
+    return jsonify(code=0, msg=result.get("msg", "导入成功"), data=result)
 
 
 # ---------------- 题目 CRUD ----------------

@@ -19,10 +19,14 @@
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
     <h2>听力原文管理</h2>
-    <button class="btn" onclick="openTextModal()">+ 新增原文</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn ghost" href="/teacher/api/import/template" download>下载导入模板</a>
+      <button class="btn ghost" onclick="openImportModal()">批量导入</button>
+      <button class="btn" onclick="openTextModal()">+ 新增原文</button>
+    </div>
   </div>
   <div class="row mt">
-    <input id="f-keyword" placeholder="搜索标题" oninput="loadTexts()">
+    <input id="f-keyword" placeholder="搜索原文内容" oninput="loadTexts()">
     <select id="f-grade" onchange="loadTexts()">
       <option value="">全部学段</option><option>初中</option><option>高中</option><option>大学四级</option><option>大学六级</option><option>专业四级</option><option>专业八级</option>
     </select>
@@ -34,7 +38,7 @@
 
 <div class="card">
   <table>
-    <thead><tr><th>ID</th><th>标题</th><th>题型</th><th>学段/难度</th><th>音频状态</th><th>操作</th></tr></thead>
+    <thead><tr><th>编号</th><th>原文预览</th><th>题型</th><th>学段/难度</th><th>音频状态</th><th>操作</th></tr></thead>
     <tbody id="text-body"></tbody>
   </table>
   <div id="empty" class="empty" style="display:none">暂无原文，点击右上角新增</div>
@@ -45,8 +49,6 @@
   <div class="modal">
     <h3 id="tm-title">新增听力原文</h3>
     <input type="hidden" id="tm-id">
-    <label>标题 *</label>
-    <input id="tm-name" placeholder="例如：机场对话">
     <label>听力原文 *（多人对话用【A】【B】标记不同说话人：<b>【A】固定男声、【B】固定女声</b>，与书写先后顺序无关）</label>
     <textarea id="tm-content" rows="6" placeholder="【A】Good morning! 【B】Good morning, how can I help you?" oninput="previewRoles()"></textarea>
     <div id="role-preview" class="muted" style="font-size:12px;background:#f9fafb;padding:8px;border-radius:6px;margin-top:6px"></div>
@@ -61,6 +63,24 @@
     <div class="row mt">
       <button class="btn" onclick="saveText()">保存并生成音频</button>
       <button class="btn gray" onclick="closeModal('text-modal')">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量导入弹窗 -->
+<div class="modal-bg" id="import-modal">
+  <div class="modal">
+    <h3>批量导入听力原文与题目</h3>
+    <p class="muted" style="font-size:13px">
+      请先<a href="/teacher/api/import/template" download>下载导入模板</a>，按模板两个工作表（<b>原文</b>、<b>题目</b>）填写后上传。
+      题目通过「原文编号」列关联到对应原文；同一原文有多道题即为一对多。
+    </p>
+    <label style="margin-top:10px">选择 .xlsx 文件</label>
+    <input type="file" id="import-file" accept=".xlsx">
+    <div id="import-result" class="muted" style="font-size:13px;margin-top:10px"></div>
+    <div class="row mt">
+      <button class="btn" id="import-btn" onclick="doImport()">开始导入</button>
+      <button class="btn gray" onclick="closeModal('import-modal')">关闭</button>
     </div>
   </div>
 </div>
@@ -112,8 +132,8 @@ async function loadTexts(){
       ? `<audio controls preload="none" style="height:32px;vertical-align:middle;max-width:180px" src="/media/audio/${encodeURIComponent(t.audio_path)}"></audio>`
       : '';
     return `<tr>
-      <td>${t.id}</td>
-      <td>${esc(t.title)}</td>
+      <td>#${t.id}</td>
+      <td style="max-width:280px"><span class="muted" style="font-size:13px">${esc((t.content||'').slice(0,60))}${(t.content||'').length>60?'…':''}</span></td>
       <td><span class="tag">${typeTag}</span></td>
       <td>${esc(t.grade||'-')} / ${t.difficulty}</td>
       <td><span class="tag ${cls}" id="st-${t.id}">${txt}</span> ${retry}<div class="mt">${preview}</div></td>
@@ -135,7 +155,7 @@ function pollGenerating(items){
 function openTextModal(){
   document.getElementById('tm-id').value='';
   document.getElementById('tm-title').textContent='新增听力原文';
-  ['tm-name','tm-content','tm-remark'].forEach(id=>document.getElementById(id).value='');
+  ['tm-content','tm-remark'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('role-preview').textContent='';
   if(instrEditor) instrEditor.setData('');
   document.getElementById('text-modal').classList.add('show');
@@ -146,8 +166,7 @@ async function editText(id){
   const {data}=await api(`/teacher/api/texts/${id}`);
   const t=data.data;
   document.getElementById('tm-id').value=t.id;
-  document.getElementById('tm-title').textContent='编辑听力原文';
-  document.getElementById('tm-name').value=t.title;
+  document.getElementById('tm-title').textContent='编辑听力原文 #'+t.id;
   document.getElementById('tm-content').value=t.content;
   document.getElementById('tm-difficulty').value=t.difficulty;
   document.getElementById('tm-grade').value=t.grade||'';
@@ -174,15 +193,14 @@ function previewRoles(){
 async function saveText(){
   const id=document.getElementById('tm-id').value;
   const body={
-    title:document.getElementById('tm-name').value.trim(),
     content:document.getElementById('tm-content').value.trim(),
     instruction:instrEditor?instrEditor.getData():'',
     difficulty:document.getElementById('tm-difficulty').value,
     grade:document.getElementById('tm-grade').value,
     remark:document.getElementById('tm-remark').value,
   };
-  if(!body.title||!body.content){toast('标题和原文必填');return;}
-  const url=id?`/teacher/api/texts/${id}`:'/teacher/api/texts';
+  if(!body.content){toast('原文内容必填');return;}
+  const url=id?`/teacher/api/texts/$555447962031_AWS_us-east-1`:'/teacher/api/texts';
   const method=id?'PUT':'POST';
   const {data}=await api(url,{method,body});
   if(data.code===0){toast(data.msg);closeModal('text-modal');loadTexts();}
@@ -191,12 +209,44 @@ async function saveText(){
 
 async function delText(id){
   if(!confirm('确认删除该原文及其所有题目？'))return;
-  const {data}=await api(`/teacher/api/texts/${id}`,{method:'DELETE'});
+  const {data}=await api(`/teacher/api/texts/$555447962031_AWS_us-east-1`,{method:'DELETE'});
   toast(data.msg);loadTexts();
 }
 async function regen(id){
-  const {data}=await api(`/teacher/api/texts/${id}/regenerate_audio`,{method:'POST'});
+  const {data}=await api(`/teacher/api/texts/$555447962031_AWS_us-east-1/regenerate_audio`,{method:'POST'});
   toast(data.msg);loadTexts();
+}
+
+// ---------------- 批量导入 ----------------
+function openImportModal(){
+  document.getElementById('import-file').value='';
+  document.getElementById('import-result').innerHTML='';
+  document.getElementById('import-modal').classList.add('show');
+}
+async function doImport(){
+  const f=document.getElementById('import-file').files[0];
+  if(!f){toast('请选择 .xlsx 文件');return;}
+  const btn=document.getElementById('import-btn');
+  const res=document.getElementById('import-result');
+  btn.disabled=true; res.textContent='正在解析并导入…';
+  const fd=new FormData(); fd.append('file',f);
+  try{
+    const {data}=await api('/teacher/api/import',{method:'POST',body:fd});
+    if(data.code===0){
+      const d=data.data||{};
+      let html=`<span style="color:#16a34a">导入成功：新增原文 ${d.texts_created||0} 个，题目 ${d.questions_created||0} 道，音频生成已排队。</span>`;
+      if(d.warnings&&d.warnings.length){
+        html+='<div class="mt" style="color:#d97706">提示：<br>'+d.warnings.map(esc).join('<br>')+'</div>';
+      }
+      res.innerHTML=html;
+      loadTexts();
+    }else{
+      const errs=(data.errors&&data.errors.length)?('<br>'+data.errors.map(esc).join('<br>')):'';
+      res.innerHTML=`<span style="color:#dc2626">导入失败：${esc(data.msg||'未知错误')}${errs}</span>`;
+    }
+  }catch(e){
+    res.innerHTML='<span style="color:#dc2626">导入异常，请检查文件格式</span>';
+  }finally{ btn.disabled=false; }
 }
 loadTexts();
 </script>

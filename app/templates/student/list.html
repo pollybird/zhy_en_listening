@@ -65,7 +65,7 @@ async function loadList(){
     const ready=t.audio_ready?'':'<span class="tag yellow">音频生成中</span>';
     const doneTag=t.answered?'<span class="tag green">已作答</span>':'<span class="tag gray">未作答</span>';
     return `<div class="card">
-      <h3>${esc(t.title)}</h3>
+      <h3>听力 #${t.id}</h3>
       <p class="mt">
         <span class="tag">${type}</span>
         <span class="tag gray">${esc(t.grade||'通用')}</span>
